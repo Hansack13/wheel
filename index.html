@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>班级专属精准图片转盘</title>
+    <style>
+        :root {
+            --primary: #f97316;
+            --background: #0f172a;
+            --surface: #1e293b;
+            --text: #f8fafc;
+            --accent: #10b981;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--background);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow-x: hidden;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .main-layout {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 40px;
+            justify-content: center;
+            align-items: flex-start;
+            max-width: 1100px;
+            width: 100%;
+        }
+
+        .game-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 {
+            margin-top: 0;
+            margin-bottom: 20px;
+            font-weight: 700;
+            letter-spacing: -0.05em;
+            text-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        .spinner-container {
+            position: relative;
+            width: 440px;
+            height: 440px;
+            margin-bottom: 30px;
+        }
+
+        .ticker {
+            position: absolute;
+            top: -12px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 15px solid transparent;
+            border-right: 15px solid transparent;
+            border-top: 30px solid #ef4444;
+            z-index: 10;
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.3));
+        }
+
+        canvas {
+            border-radius: 50%;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5), 0 0 0 10px var(--surface);
+            transition: transform 4s cubic-bezier(0.1, 0.8, 0.1, 1);
+        }
+
+        .spin-btn {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: var(--text);
+            color: var(--background);
+            border: 4px solid var(--surface);
+            font-weight: bold;
+            font-size: 16px;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            transition: transform 0.1s;
+            z-index: 5;
+        }
+
+        .spin-btn:active {
+            transform: translate(-50%, -50%) scale(0.95);
+        }
+
+        .settings-panel {
+            background: var(--surface);
+            padding: 25px;
+            border-radius: 166px;
+            width: 100%;
+            max-width: 450px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            box-sizing: border-box;
+        }
+
+        .settings-panel h2 {
+            margin-top: 0;
+            color: #ffedd5;
+            border-bottom: 2px solid rgba(255,255,255,0.1);
+            padding-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .classmate-list {
+            max-height: 340px;
+            overflow-y: auto;
+            margin-bottom: 15px;
+            padding-right: 5px;
+        }
+
+        .classmate-row {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+            align-items: center;
+        }
+
+        .classmate-row input {
+            background: #0f172a;
+            border: 1px solid #334155;
+            color: white;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        .input-name { flex: 2; }
+        .input-img { flex: 3; }
+
+        .btn {
+            padding: 8px 14px;
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-add { background: var(--accent); color: white; width: 100%; margin-bottom: 10px;}
+        .btn-add:hover { background: #059669; }
+        .btn-save { background: var(--primary); color: white; width: 100%; font-size: 16px; padding: 12px;}
+        .btn-save:hover { background: #ea580c; }
+        .btn-del { background: #ef4444; color: white; padding: 8px 10px; }
+        .btn-del:hover { background: #dc2626; }
+
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(8px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.4s ease;
+            z-index: 100;
+        }
+
+        .modal-overlay.active { opacity: 1; pointer-events: auto; }
+        .modal {
+            background: var(--surface);
+            padding: 30px;
+            border-radius: 20px;
+            text-align: center;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            transform: scale(0.7);
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            width: 380px;
+        }
+        .modal-overlay.active .modal { transform: scale(1); }
+
+        .winner-image {
+            width: 300px;
+            height: 220px;
+            border-radius: 12px;
+            object-fit: cover;
+            border: 4px solid var(--primary);
+            margin-bottom: 20px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.3);
+        }
+
+        .winner-name { font-size: 28px; font-weight: bold; margin-bottom: 20px; color: #fdba74; }
+        .close-btn { background: var(--primary); color: white; border: none; padding: 10px 25px; border-radius: 8px; font-weight: 600; cursor: pointer; }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 10px; }
+    </style>
+</head>
+<body>
+
+    <div class="main-layout">
+        <div class="game-box">
+            <h1>🦊 班级专属精准转盘 🦊</h1>
+            <div class="spinner-container">
+                <div class="ticker"></div>
+                <canvas id="wheel" width="440" height="440"></canvas>
+                <button class="spin-btn" id="spinBtn">SPIN</button>
+            </div>
+        </div>
+
+        <div class="settings-panel">
+            <h2>⚙️ 成员与图片分配 <span id="count" style="font-size: 14px; color: #94a3b8;">(20)</span></h2>
+            <p style="font-size: 12px; color: #94a3b8; margin-top:-5px; margin-bottom:15px;">5张从指定链接精准提取的内置图已百分百可用！</p>
+            <div class="classmate-list" id="listContainer"></div>
+            <button class="btn btn-add" onclick="addNewRow()">＋ 添加新成员</button>
+            <button class="btn btn-save" onclick="saveSettings()">💾 保存修改</button>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modalOverlay">
+        <div class="modal">
+            <h2 style="margin-top:0; color: #fed7aa;">🎉 抽中啦！ 🎉</h2>
+            <img src="" alt="Custom Photo" class="winner-image" id="winnerImg">
+            <div class="winner-name" id="winnerName">Name Here</div>
+            <button class="close-btn" onclick="closeModal()">太棒了！</button>
+        </div>
+    </div>
+
+    <script>
+        const imgPool = [
+            "https://images.unsplash.com/photo-1474511320723-9a56873867b5?q=80&w=1772&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D", 
+            "https://images.unsplash.com/photo-1617977249154-bb5dedbc9be8?q=80&w=1770&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D", 
+            "https://images.unsplash.com/photo-1534308983496-4fabb1a015ee?q=80&w=1752&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D", 
+            "https://images.unsplash.com/photo-1697479670670-d2a299df749c?q=80&w=2045&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D", 
+            "https://images.unsplash.com/photo-1587654780291-39c9404d746b?q=80&w=1770&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D"
+        ];
+
+        const namesList = [
+            "Tim", "Arya", "Alex", "Grace", "Bryan", 
+            "Ruby", "Tank", "Adela", "Luca", "Emily", 
+            "Hans", "Anna", "Eric", "Chrystal", "Howard", 
+            "Hedy", "Hanson", "Jenny", "Rose", "Annie"
+        ];
+
+        function generateRandomPairs() {
+            return namesList.map((name, index) => {
+                const imgIndex = (index + Math.floor(Math.random() * imgPool.length)) % imgPool.length;
+                return { name: name, image: imgPool[imgIndex] };
+            });
+        }
+
+        let classmates = JSON.parse(localStorage.getItem("fixedClassmateV6")) || generateRandomPairs();
+
+        const canvas = document.getElementById("wheel");
+        const ctx = canvas.getContext("2d");
+        const spinBtn = document.getElementById("spinBtn");
+        const size = canvas.width;
+        const center = size / 2;
+        
+        let currentRotation = 0;
+        let isSpinning = false;
+
+        function getColor(i, total) {
+            const themes = [30, 20, 40, 15, 200, 340, 120]; 
+            const hue = themes[i % themes.length];
+            return `hsl(${hue}, 65%, 45%)`;
+        }
+
+        function drawWheel() {
+            const numSegments = classmates.length;
+            ctx.clearRect(0, 0, size, size);
+            
+            if (numSegments === 0) {
+                ctx.fillStyle = "#ffffff";
+                ctx.font = "16px sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillText("列表空空如也！", center, center);
+                return;
+            }
+
+            const segmentAngle = (2 * Math.PI) / numSegments;
+
+            for (let i = 0; i < numSegments; i++) {
+                const angle = i * segmentAngle;
+                
+                ctx.beginPath();
+                ctx.moveTo(center, center);
+                ctx.arc(center, center, center, angle, angle + segmentAngle);
+                ctx.fillStyle = getColor(i, numSegments);
+                ctx.fill();
+                ctx.stroke();
+                ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+                ctx.lineWidth = 1;
+
+                ctx.save();
+                ctx.translate(center, center);
+                ctx.rotate(angle + segmentAngle / 2);
+                ctx.textAlign = "right";
+                ctx.fillStyle = "#ffffff";
+                ctx.font = "bold 12px sans-serif";
+                
+                let name = classmates[i].name || "未命名";
+                if(name.length > 11) name = name.substring(0,9) + '...';
+                
+                ctx.fillText(name, center - 18, 4);
+                ctx.restore();
+            }
+        }
+
+        function populateSettingsPanel() {
+            const container = document.getElementById("listContainer");
+            container.innerHTML = "";
+            document.getElementById("count").innerText = `(${classmates.length})`;
+
+            classmates.forEach((person, index) => {
+                const row = document.createElement("div");
+                row.className = "classmate-row";
+                row.innerHTML = `
+                    <input type="text" class="input-name" value="${person.name}" placeholder="姓名" style="width:70px;">
+                    <input type="text" class="input-img" value="${person.image}" placeholder="图片链接" readonly style="opacity:0.5; font-size:10px;">
+                    <button class="btn btn-del" onclick="removeRow(${index})">✕</button>
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        function addNewRow() {
+            const randomImg = imgPool[Math.floor(Math.random() * imgPool.length)];
+            classmates.push({ name: "", image: randomImg });
+            populateSettingsPanel();
+            const container = document.getElementById("listContainer");
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function removeRow(index) {
+            classmates.splice(index, 1);
+            populateSettingsPanel();
+        }
+
+        function saveSettings() {
+            const rows = document.querySelectorAll(".classmate-row");
+            const newList = [];
+
+            rows.forEach(row => {
+                const nameVal = row.querySelector(".input-name").value.trim();
+                const imgVal = row.querySelector(".input-img").value.trim();
+                if (nameVal || imgVal) {
+                    newList.push({ name: nameVal || "匿名", image: imgVal });
+                }
+            });
+
+            classmates = newList;
+            localStorage.setItem("fixedClassmateV6", JSON.stringify(classmates));
+            document.getElementById("count").innerText = `(${classmates.length})`;
+            drawWheel();
+            alert("✨ 配置已更新！图片依旧安全绑定！");
+        }
+
+        function playClickSound() {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(450, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(60, audioCtx.currentTime + 0.04);
+            gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.04);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.04);
+        }
+
+        spinBtn.addEventListener("click", () => {
+            if (isSpinning || classmates.length === 0) return;
+            isSpinning = true;
+
+            const spinDurationSec = Math.random() * (6 - 2) + 2; 
+            canvas.style.transition = `transform ${spinDurationSec}s cubic-bezier(0.1, 0.8, 0.1, 1)`;
+
+            const numSegments = classmates.length;
+            const segmentAngle = (2 * Math.PI) / numSegments;
+
+            const extraRotation = Math.random() * 2 * Math.PI;
+            const totalSpin = (Math.floor(Math.random() * 4) + 4) * 2 * Math.PI + extraRotation;
+            
+            currentRotation += totalSpin;
+            canvas.style.transform = `rotate(${currentRotation}rad)`;
+
+            let clicks = 0;
+            const totalClicks = Math.floor(spinDurationSec * 7); 
+            const intervalDuration = (spinDurationSec * 1000 * 0.75) / totalClicks; 
+            
+            const clickInterval = setInterval(() => {
+                if(clicks < totalClicks) {
+                    playClickSound();
+                    clicks++;
+                } else {
+                    clearInterval(clickInterval);
+                }
+            }, intervalDuration);
+
+            setTimeout(() => {
+                isSpinning = false;
+                const normalizedRotation = (2 * Math.PI - (currentRotation % (2 * Math.PI))) % (2 * Math.PI);
+                const pointerOffset = (normalizedRotation + Math.PI * 1.5) % (2 * Math.PI);
+                const winningIndex = Math.floor(pointerOffset / segmentAngle) % numSegments;
+                
+                showWinner(classmates[winningIndex]);
+            }, spinDurationSec * 1000); 
+        });
+
+        function showWinner(winner) {
+            document.getElementById("winnerName").innerText = winner.name;
+            const imgElement = document.getElementById("winnerImg");
+            
+            imgElement.src = winner.image;
+            document.getElementById("modalOverlay").classList.add("active");
+        }
+
+        function closeModal() {
+            document.getElementById("modalOverlay").classList.remove("active");
+        }
+
+        drawWheel();
+        populateSettingsPanel();
+    </script>
+</body>
+</html>
